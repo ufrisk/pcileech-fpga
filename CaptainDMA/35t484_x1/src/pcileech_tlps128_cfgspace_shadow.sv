@@ -99,6 +99,7 @@ module pcileech_tlps128_cfgspace_shadow(
         .rdwr_addr      ( bram_rdreq_addr          ), // <-
         .wr_be          ( bram_wr_be               ), // <-
         .wr_data        ( bram_wr_data             ), // <-
+        .wr_tlp         ( bram_wr_1_tlp            ), // <-
         .rdreq_tag      ( bram_rdreq_tag           ), // <-
         .rdreq_tp       ( bram_rdreq_tp            ), // <-
         .rdreq_reqid    ( bram_rdreq_reqid         ), // <-
@@ -200,6 +201,7 @@ module pcileech_mem_wrap(
     // Write to 'configuration/action space':
     input   [3:0]       wr_be,
     input   [31:0]      wr_data,
+    input               wr_tlp,         // write is from a PCIe TLP (RW1C applies), not USB
        
     // Read from 'configuration space':
     input   [7:0]       rdreq_tag,
@@ -217,8 +219,10 @@ module pcileech_mem_wrap(
     
     bit [3:0]  wr_be_d;
     bit [31:0] wr_data_d;
+    bit        wr_tlp_d;
     
     wire [31:0] wr_mask;
+    wire [31:0] rw1c_mask;
     wire [31:0] wr_dina;
     
     // DELAY TO FOLLOW BRAM DELAY
@@ -226,6 +230,7 @@ module pcileech_mem_wrap(
         begin
             wr_be_d     <= wr_be;
             wr_data_d   <= wr_data;
+            wr_tlp_d    <= wr_tlp;
             rd_addr     <= rdwr_addr;
             rd_tag      <= rdreq_tag;
             rd_tp       <= rdreq_tp;
@@ -250,10 +255,20 @@ module pcileech_mem_wrap(
         .spo            ( wr_mask                   )
     );
     
+    // RW1C mask: write-1-to-clear bits, same addressing as the write mask:
+    pcileech_cfgspace_rw1c_mask i_pcileech_cfgspace_rw1c_mask(
+        .a              ( rd_addr                   ),
+        .spo            ( rw1c_mask                 )
+    );
+    
+    // Writable bits take the new value, except RW1C bits written by a PCIe TLP:
+    // writing 1 clears them and writing 0 leaves them. USB writes stay plain RW.
     genvar i;
     generate
         for (i = 0; i < 32; i++) begin
-            assign wr_dina[i] = wr_mask[i] ? wr_data_d[i] : rd_data[i];
+            assign wr_dina[i] = wr_mask[i] ?
+                ((wr_tlp_d & rw1c_mask[i]) ? (wr_data_d[i] ? 1'b0 : rd_data[i]) : wr_data_d[i])
+                : rd_data[i];
         end
     endgenerate
 

@@ -29,6 +29,7 @@ SOURCES = (
     "pcileech_pcie_cfg_a7.sv",
     "pcileech_pcie_tlp_a7.sv",
     "pcileech_tlps128_cfgspace_shadow.sv",
+    "pcileech_cfgspace_rw1c_mask.sv",
     "pcileech_com.sv",
 )
 # name: (file, [(old, new), ...], case, expected error marker)
